@@ -1,0 +1,43 @@
+{
+  "name": "__INDEX_NAME__",
+  "fields": [
+    { "name": "chunk_id", "type": "Edm.String", "key": true, "searchable": true, "filterable": false, "retrievable": true, "sortable": true, "facetable": false, "analyzer": "keyword" },
+    { "name": "parent_id", "type": "Edm.String", "searchable": false, "filterable": true, "retrievable": true, "sortable": false, "facetable": false },
+    { "name": "title", "type": "Edm.String", "searchable": true, "filterable": true, "retrievable": true, "sortable": false, "facetable": false, "analyzer": "es.microsoft" },
+    { "name": "url", "type": "Edm.String", "searchable": false, "filterable": false, "retrievable": true, "sortable": false, "facetable": false },
+    { "name": "content", "type": "Edm.String", "searchable": true, "filterable": false, "retrievable": true, "sortable": false, "facetable": false, "analyzer": "es.microsoft" },
+    { "name": "content_vector", "type": "Collection(Edm.Single)", "searchable": true, "retrievable": false, "dimensions": __EMBEDDING_DIMENSIONS__, "vectorSearchProfile": "vector-profile" }
+  ],
+  "vectorSearch": {
+    "algorithms": [
+      { "name": "hnsw", "kind": "hnsw", "hnswParameters": { "metric": "cosine", "m": 4, "efConstruction": 400, "efSearch": 500 } }
+    ],
+    "profiles": [
+      { "name": "vector-profile", "algorithm": "hnsw", "vectorizer": "aoai-vectorizer" }
+    ],
+    "vectorizers": [
+      {
+        "name": "aoai-vectorizer",
+        "kind": "azureOpenAI",
+        "azureOpenAIParameters": {
+          "resourceUri": "__OPENAI_ENDPOINT__",
+          "deploymentId": "__EMBEDDING_DEPLOYMENT__",
+          "modelName": "__EMBEDDING_MODEL__"
+        }
+      }
+    ]
+  },
+  "semantic": {
+    "defaultConfiguration": "semantic-config",
+    "configurations": [
+      {
+        "name": "semantic-config",
+        "prioritizedFields": {
+          "titleField": { "fieldName": "title" },
+          "prioritizedContentFields": [ { "fieldName": "content" } ],
+          "prioritizedKeywordsFields": []
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "__INDEXER_NAME__",
+  "description": "Reads documents from Blob Storage, splits and vectorizes their text, and writes the chunks to the search index.",
+  "dataSourceName": "__DATASOURCE_NAME__",
+  "targetIndexName": "__INDEX_NAME__",
+  "skillsetName": "__SKILLSET_NAME__",
+  "parameters": {
+    "maxFailedItems": 0,
+    "maxFailedItemsPerBatch": 0,
+    "configuration": {
+      "dataToExtract": "contentAndMetadata",
+      "parsingMode": "default"__PRIVATE_EXECUTION__
+    }
+  },
+  "fieldMappings": []
+}

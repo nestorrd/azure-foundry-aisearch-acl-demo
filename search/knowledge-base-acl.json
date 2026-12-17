@@ -1,0 +1,19 @@
+{
+  "name": "technical-documents-acl-kb",
+  "description": "Foundry IQ knowledge base for permission-filtered technical support. Uses only the technical documents ACL source.",
+  "knowledgeSources": [
+    { "name": "technical-documents-acl-source" }
+  ],
+  "models": [
+    {
+      "kind": "azureOpenAI",
+      "azureOpenAIParameters": {
+        "resourceUri": "__OPENAI_ENDPOINT__",
+        "deploymentId": "__CHAT_DEPLOYMENT__",
+        "modelName": "__CHAT_DEPLOYMENT__"
+      }
+    }
+  ],
+  "retrievalReasoningEffort": { "kind": "low" },
+  "outputMode": "extractiveData"
+}

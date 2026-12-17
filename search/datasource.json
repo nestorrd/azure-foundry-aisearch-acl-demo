@@ -1,0 +1,11 @@
+{
+  "name": "__DATASOURCE_NAME__",
+  "description": "Technical documents in Azure Blob Storage, accessed with the Azure AI Search managed identity.",
+  "type": "azureblob",
+  "credentials": {
+    "connectionString": "ResourceId=__STORAGE_ID__;"
+  },
+  "container": {
+    "name": "__CONTAINER__"
+  }
+}

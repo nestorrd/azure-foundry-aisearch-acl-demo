@@ -1,0 +1,14 @@
+{
+  "name": "technical-documents-source",
+  "kind": "searchIndex",
+  "description": "Existing Azure AI Search index containing the AeroTherm X200 manual, service warranties and pricing, safety procedures, and support FAQs from private Azure Blob Storage.",
+  "searchIndexParameters": {
+    "searchIndexName": "docs-tecnicos",
+    "semanticConfigurationName": "semantic-config",
+    "sourceDataFields": [
+      { "name": "title" },
+      { "name": "url" },
+      { "name": "content" }
+    ]
+  }
+}

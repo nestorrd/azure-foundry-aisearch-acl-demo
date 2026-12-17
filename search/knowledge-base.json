@@ -1,0 +1,19 @@
+{
+  "name": "technical-documents-kb",
+  "description": "Foundry IQ knowledge base for answering technical support questions from Contoso's manuals, warranties, safety procedures, and support FAQs.",
+  "knowledgeSources": [
+    { "name": "technical-documents-source" }
+  ],
+  "models": [
+    {
+      "kind": "azureOpenAI",
+      "azureOpenAIParameters": {
+        "resourceUri": "__OPENAI_ENDPOINT__",
+        "deploymentId": "__CHAT_DEPLOYMENT__",
+        "modelName": "__CHAT_DEPLOYMENT__"
+      }
+    }
+  ],
+  "retrievalReasoningEffort": { "kind": "low" },
+  "outputMode": "extractiveData"
+}
