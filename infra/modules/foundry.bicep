@@ -1,4 +1,4 @@
-// Microsoft Foundry: recurso (AIServices) + proyecto + despliegues de modelos
+// Microsoft Foundry: resource (AIServices) + project + model deployments
 param location string
 param tags object
 param accountName string
@@ -26,14 +26,14 @@ resource account 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
     type: 'SystemAssigned'
   }
   properties: {
-    // Necesario para el nuevo modelo de proyectos de Foundry
+    // Required for the new Foundry project model
     allowProjectManagement: true
     customSubDomainName: accountName
     publicNetworkAccess: 'Enabled'
     networkAcls: {
       defaultAction: 'Allow'
     }
-    // Sin claves: todo con Entra ID
+    // No keys: all access uses Entra ID.
     disableLocalAuth: true
   }
 }
@@ -52,7 +52,7 @@ resource project 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = {
   }
 }
 
-// Los despliegues se encadenan (dependsOn) porque el recurso no admite operaciones concurrentes
+// Deployments are chained (dependsOn) because the resource does not support concurrent operations.
 resource chatDeployment 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = {
   parent: account
   name: chatModelName

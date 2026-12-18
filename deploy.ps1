@@ -1,14 +1,14 @@
 ﻿<#
 .SYNOPSIS
-    Despliega de principio a fin la demo "RAG con Microsoft Foundry sobre Blob Storage".
+    Deploys the end-to-end "RAG with Microsoft Foundry on Blob Storage" demo.
 
 .DESCRIPTION
-    1. Inicia sesión en Azure y selecciona la suscripción.
-    2. Despliega la infraestructura con Bicep (infra/main.bicep, ámbito suscripción).
-    3. Sube los documentos de ejemplo a Blob Storage.
-    4. Crea en Azure AI Search: origen de datos, índice, skillset (troceado + embeddings) e indexador.
-    5. Crea los dos agentes de Foundry IQ y sus bases de conocimiento, con y sin ACL.
-    6. Genera demo/.env para el cliente de consola (demo/chat.py).
+    1. Signs in to Azure and selects the subscription.
+    2. Deploys the infrastructure with Bicep (infra/main.bicep, subscription scope).
+    3. Uploads the sample documents to Blob Storage.
+    4. Creates the Azure AI Search data source, index, skillset (chunking + embeddings), and indexer.
+    5. Creates both Foundry IQ agents and their knowledge bases, with and without ACLs.
+    6. Generates demo/.env for the console client (demo/chat.py).
 
 .EXAMPLE
     ./deploy.ps1 -Subscription <subscription-guid> -SkipLogin
@@ -17,7 +17,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string]$Subscription,
-    [string]$TenantId = "",              # Opcional: tenant concreto para el login
+    [string]$TenantId = "",              # Optional: specific tenant for sign-in
     [string]$EnvironmentName = "ragdemo",
     [string]$Location = "swedencentral",
     [string]$ChatModel = "gpt-5-mini",
@@ -28,23 +28,23 @@ param(
     [string]$OperatorObjectId = '',
     [switch]$PrivateBlob,
     [switch]$SkipLogin,
-    [switch]$Force                       # No pedir confirmación
+    [switch]$Force                       # Skip confirmation
 )
 
 $ErrorActionPreference = 'Stop'
 $Root = $PSScriptRoot
 . (Join-Path $Root 'scripts/lifecycle.ps1')
-$IndexName = "docs-tecnicos"
+$IndexName = "technical-docs"
 $SearchApiVersion = "2024-07-01"
 $DeploymentName = "foundry-rag-demo-$EnvironmentName"
 
-# ----------------------------------------------------------------------------- utilidades
+# ----------------------------------------------------------------------------- utilities
 function Write-Step([string]$Message) { Write-Host "`n==> $Message" -ForegroundColor Cyan }
 function Write-Ok([string]$Message) { Write-Host "    $Message" -ForegroundColor Green }
 function Write-Note([string]$Message) { Write-Host "    $Message" -ForegroundColor Yellow }
 
 function Invoke-AzRetry {
-    # Reintenta (útil mientras se propagan los permisos RBAC, puede tardar unos minutos)
+    # Retry while RBAC permissions propagate; this can take a few minutes.
     param(
         [Parameter(Mandatory)] [string[]]$AzArgs,
         [Parameter(Mandatory)] [string]$What,
@@ -59,19 +59,19 @@ function Invoke-AzRetry {
         if ($LASTEXITCODE -eq 0) { Remove-Item $errFile -ErrorAction SilentlyContinue; return ($out -join "`n") }
         if ($i -eq $MaxAttempts) {
             Write-Host (Get-Content $errFile -Raw) -ForegroundColor Red
-            throw "No se pudo completar: $What"
+            throw "Could not complete: $What"
         }
         $firstError = (Get-Content $errFile | Where-Object { $_ -match '\S' } | Select-Object -First 1)
-        Write-Note "$What - reintento $i/$MaxAttempts en ${DelaySeconds}s ($firstError)"
+        Write-Note "$What - retry $i/$MaxAttempts in ${DelaySeconds}s ($firstError)"
         Start-Sleep -Seconds $DelaySeconds
     }
 }
 
 function New-RenderedFile([string]$Template, [hashtable]$Values) {
-    # Sustituye los marcadores __CLAVE__ de una plantilla JSON y la guarda en UTF-8 sin BOM
+    # Replace __KEY__ placeholders in a JSON template and save it as UTF-8 without a BOM.
     $text = [System.IO.File]::ReadAllText($Template, [System.Text.Encoding]::UTF8)
     foreach ($key in $Values.Keys) { $text = $text.Replace("__${key}__", [string]$Values[$key]) }
-    if ($text -match '__[A-Z_]+__') { throw "Quedan marcadores sin sustituir en $Template : $($Matches[0])" }
+    if ($text -match '__[A-Z_]+__') { throw "Unreplaced placeholders remain in $Template : $($Matches[0])" }
     $out = Join-Path $script:TempDir ([System.IO.Path]::GetFileName($Template))
     [System.IO.File]::WriteAllText($out, $text, (New-Object System.Text.UTF8Encoding($false)))
     return $out
@@ -82,7 +82,7 @@ function Get-EmbeddingDimensions([string]$Model) {
         'text-embedding-3-large' { return 3072 }
         'text-embedding-3-small' { return 1536 }
         'text-embedding-ada-002' { return 1536 }
-        default { throw "El pipeline no admite el modelo de embeddings $Model." }
+        default { throw "The pipeline does not support embedding model $Model." }
     }
 }
 
@@ -96,14 +96,14 @@ function Set-DemoRoles($group) {
     $projectUrl = "https://management.azure.com$($group.id)/providers/Microsoft.CognitiveServices/accounts/$accountName/projects/proj-rag-demo?api-version=2025-06-01"
     $projectIdentity = Invoke-Az rest --subscription $Subscription --method get --url $projectUrl --query identity.principalId -o tsv
     if ($foundryIdentity -notmatch $SubscriptionPattern -or $searchIdentity -notmatch $SubscriptionPattern -or $projectIdentity -notmatch $SubscriptionPattern) {
-        throw 'No se encontraron las identidades administradas de Foundry, su proyecto y Search.'
+        throw 'Could not find the managed identities for Foundry, its project, and Search.'
     }
     $roleArgs = @('--subscription', $Subscription, '--resource-group', $rgName, '--name', 'foundry-rag-demo-rbac',
         '--template-file', (Join-Path $Root 'infra/modules/rbac.bicep'), '--parameters',
         "accountName=$accountName", "searchName=$searchName", "storageName=st$resourceToken",
         "accountPrincipalId=$foundryIdentity", "searchPrincipalId=$searchIdentity",
         "userPrincipalId=$operatorId", "userPrincipalType=$operatorType")
-    Write-Step "Aplicando roles de la demo en $rgName para $operatorId"
+    Write-Step "Assigning demo roles in $rgName to $operatorId"
     try {
         Invoke-Az deployment group validate @roleArgs --validation-level Provider -o none | Out-Null
         Invoke-Az deployment group create @roleArgs -o none | Out-Null
@@ -114,94 +114,94 @@ function Set-DemoRoles($group) {
         }
     }
     catch {
-        Write-Warning "Si Azure deniega la asignación, una cuenta autorizada en $rgName debe ejecutar deploy.ps1 -Subscription $Subscription -EnvironmentName $EnvironmentName -Mode RbacOnly -OperatorObjectId $operatorId. Luego reintenta con -Mode SkipRbac."
+        Write-Warning "If Azure denies the assignment, an authorized account in $rgName must run deploy.ps1 -Subscription $Subscription -EnvironmentName $EnvironmentName -Mode RbacOnly -OperatorObjectId $operatorId. Then retry with -Mode SkipRbac."
         throw
     }
 }
 
-# ----------------------------------------------------------------------------- 0. prerrequisitos
-Write-Step "Comprobando prerrequisitos"
+# ----------------------------------------------------------------------------- 0. prerequisites
+Write-Step "Checking prerequisites"
 if (-not (Get-Command az -ErrorAction SilentlyContinue)) {
-    throw "No se encuentra Azure CLI. Instálalo desde https://aka.ms/installazurecli y vuelve a ejecutar."
+    throw "Azure CLI was not found. Install it from https://aka.ms/installazurecli and try again."
 }
-Write-Ok "Azure CLI encontrado"
-if ($Subscription -notmatch $SubscriptionPattern) { throw 'Indica el GUID exacto de la suscripción.' }
+Write-Ok "Azure CLI found"
+if ($Subscription -notmatch $SubscriptionPattern) { throw 'Provide the exact subscription GUID.' }
 if ($EnvironmentName -cnotmatch $EnvironmentPattern -or $Location -cnotmatch '^[a-z0-9]+$') {
-    throw 'Usa un nombre de entorno válido y el código de región en minúsculas.'
+    throw 'Use a valid environment name and a lowercase region code.'
 }
 if ($OperatorObjectId -and ($Mode -ne 'RbacOnly' -or $OperatorObjectId -notmatch $SubscriptionPattern)) {
-    throw '-OperatorObjectId requiere un GUID y -Mode RbacOnly.'
+    throw '-OperatorObjectId requires a GUID and -Mode RbacOnly.'
 }
 if ($PrivateBlob -and $Mode -ne 'InfraOnly') {
-    throw '-PrivateBlob requiere -Mode InfraOnly. Aprueba el enlace antes de continuar con -Mode ResumePrivateBlob.'
+    throw '-PrivateBlob requires -Mode InfraOnly. Approve the link before continuing with -Mode ResumePrivateBlob.'
 }
 $embeddingDimensions = Get-EmbeddingDimensions $EmbeddingModel
 
-# ----------------------------------------------------------------------------- 1. login
-Write-Step "Iniciando sesión en Azure"
+# ----------------------------------------------------------------------------- 1. sign in
+Write-Step "Signing in to Azure"
 if (-not $SkipLogin) {
     if ($TenantId) { Invoke-Az login --tenant $TenantId --output none | Out-Null }
     else { Invoke-Az login --output none | Out-Null }
 }
 $account = Get-DemoAccount $Subscription
-if ($TenantId -and $account.tenantId -ine $TenantId) { throw "El tenant de la suscripción no coincide con $TenantId." }
+if ($TenantId -and $account.tenantId -ine $TenantId) { throw "The subscription tenant does not match $TenantId." }
 if ($Mode -notin 'InfraOnly', 'RbacOnly' -and $account.user.type -ne 'user') {
-    throw 'La demo ACL requiere iniciar sesión en Azure CLI con el usuario de Microsoft Entra que va a probar los agentes.'
+    throw 'The ACL demo requires signing in to Azure CLI as the Microsoft Entra user who will test the agents.'
 }
-Write-Ok "Suscripción : $($account.name) ($($account.id))"
+Write-Ok "Subscription: $($account.name) ($($account.id))"
 Write-Ok "Tenant      : $($account.tenantId)"
-Write-Ok "Usuario     : $($account.user.name)"
+Write-Ok "User        : $($account.user.name)"
 
 $existingGroup = Get-DemoGroup $Subscription $EnvironmentName
 if ($Mode -eq 'RbacOnly') {
-    if (-not $existingGroup) { throw "Ejecuta -Mode InfraOnly para crear rg-$EnvironmentName antes de asignar roles." }
+    if (-not $existingGroup) { throw "Run -Mode InfraOnly to create rg-$EnvironmentName before assigning roles." }
 }
-elseif ($existingGroup -and $existingGroup.location -cne $Location) { throw 'Usa la región original o elimina primero el entorno.' }
+elseif ($existingGroup -and $existingGroup.location -cne $Location) { throw 'Use the original region or delete the environment first.' }
 if ($existingGroup -and -not $PrivateBlob -and $Mode -in 'Full', 'InfraOnly', 'SkipRbac') {
     $storageName = "st$($existingGroup.tags.ragDemoToken)"
     $network = Invoke-Az storage account list --subscription $Subscription --resource-group $existingGroup.name `
         --query "[?name=='$storageName'].publicNetworkAccess | [0]" -o tsv
     if ($network -and $network -notin 'Enabled', 'None') {
-        throw 'Blob Storage no tiene red pública. Usa -Mode InfraOnly -PrivateBlob para infraestructura o -Mode ResumePrivateBlob para inicializar los datos privados.'
+        throw 'Blob Storage has no public network access. Use -Mode InfraOnly -PrivateBlob for infrastructure or -Mode ResumePrivateBlob to initialize private data.'
     }
 }
 $principalId = Get-ArmPrincipal $Subscription $account.tenantId
-Write-Ok "Identidad ARM: $principalId"
+Write-Ok "ARM identity: $principalId"
 $operatorId = if ($OperatorObjectId) { $OperatorObjectId } else { $principalId }
 $operatorType = if (-not $OperatorObjectId -and $account.user.type -ne 'user') { 'ServicePrincipal' } else { 'User' }
 
 Write-Host ""
 if ($Mode -eq 'RbacOnly') {
-    Write-Host "    Solo se asignarán roles en rg-$EnvironmentName al operador $operatorId y a las identidades de la demo."
+    Write-Host "    Roles will only be assigned in rg-$EnvironmentName to operator $operatorId and the demo identities."
 }
 elseif ($Mode -eq 'ResumePrivateBlob') {
-    Write-Host '    Se inicializarán Search y Foundry usando los blobs que ya se cargaron por la red privada.'
+    Write-Host '    Search and Foundry will be initialized using blobs already uploaded over the private network.'
 }
 else {
-    Write-Host "    Se creará o actualizará 'rg-$EnvironmentName' en '$Location'." -ForegroundColor White
-    Write-Host "    Coste aproximado: AI Search Basic (~2,5 USD/día) + consumo de modelos (céntimos en una demo)." -ForegroundColor White
+    Write-Host "    'rg-$EnvironmentName' will be created or updated in '$Location'." -ForegroundColor White
+    Write-Host "    Estimated cost: AI Search Basic (~2.50 USD/day) + model usage (a few cents for a demo)." -ForegroundColor White
 }
 if (-not $Force) {
-    $answer = Read-Host "    ¿Continuar? (s/N)"
-    if ($answer -notmatch '^(s|si|sí|y|yes)$') { Write-Note "Cancelado."; exit 0 }
+    $answer = Read-Host "    Continue? (y/N)"
+    if ($answer -notmatch '^(y|yes)$') { Write-Note "Cancelled."; exit 0 }
 }
 if ($Mode -eq 'RbacOnly') { Set-DemoRoles $existingGroup; exit 0 }
 
 if ($Mode -ne 'ResumePrivateBlob') {
-# ----------------------------------------------------------------------------- 2. proveedores y modelos
-Write-Step "Registrando proveedores de recursos"
+# ----------------------------------------------------------------------------- 2. resource providers and models
+Write-Step "Registering resource providers"
 $providers = @('Microsoft.CognitiveServices', 'Microsoft.Search', 'Microsoft.Storage', 'Microsoft.OperationalInsights', 'Microsoft.Insights')
 if ($PrivateBlob) { $providers += 'Microsoft.Network', 'Microsoft.ManagedIdentity', 'Microsoft.Compute' }
 foreach ($ns in $providers) {
     $state = Invoke-Az provider show --subscription $Subscription --namespace $ns --query registrationState -o tsv
     if ($state -ne 'Registered') {
-        Write-Note "Registrando $ns ..."
+        Write-Note "Registering $ns ..."
         Invoke-Az provider register --subscription $Subscription --namespace $ns --wait | Out-Null
     }
-    Write-Ok "$ns registrado"
+    Write-Ok "$ns registered"
 }
 
-Write-Step "Comprobando disponibilidad de modelos en $Location"
+Write-Step "Checking model availability in $Location"
 $models = Invoke-Az cognitiveservices model list --subscription $Subscription --location $Location -o json | ConvertFrom-Json
 foreach ($spec in @(
     @{Name = $ChatModel; Version = $ChatModelVersion; Sku = 'GlobalStandard'},
@@ -209,7 +209,7 @@ foreach ($spec in @(
 )) {
     if (-not ($models | Where-Object {
         $_.model.name -ceq $spec.Name -and $_.model.version -ceq $spec.Version -and $_.model.skus.name -ccontains $spec.Sku
-    })) { throw "No disponible en ${Location}: $($spec.Name) $($spec.Version) ($($spec.Sku))." }
+    })) { throw "Not available in ${Location}: $($spec.Name) $($spec.Version) ($($spec.Sku))." }
     Write-Ok "$($spec.Name) $($spec.Version) ($($spec.Sku))"
 }
 }
@@ -219,7 +219,7 @@ New-Item -Path $script:TempDir -ItemType Directory | Out-Null
 try {
 if ($Mode -ne 'ResumePrivateBlob') {
 # ----------------------------------------------------------------------------- 3. Bicep
-Write-Step "Desplegando la infraestructura con Bicep (5-10 minutos)"
+Write-Step "Deploying the infrastructure with Bicep (5-10 minutes)"
 $bicepParams = @(
     "environmentName=$EnvironmentName",
     "location=$Location",
@@ -239,23 +239,23 @@ Invoke-Az deployment sub create `
     --output none | Out-Null
 
 if ($Mode -eq 'InfraOnly') {
-    Write-Ok "Infraestructura lista en rg-$EnvironmentName. Faltan los permisos y la inicialización de la demo."
-    if ($PrivateBlob) { Write-Note 'Aprueba la conexión ragdemo-blob en Storage antes de inicializar la demo privada.' }
+    Write-Ok "Infrastructure is ready in rg-$EnvironmentName. Permissions and demo initialization are still required."
+    if ($PrivateBlob) { Write-Note 'Approve the ragdemo-blob connection in Storage before initializing the private demo.' }
     exit 0
 }
 if ($Mode -ne 'SkipRbac') { Set-DemoRoles (Get-DemoGroup $Subscription $EnvironmentName) }
 }
 else {
-    if (-not $existingGroup) { throw 'No existe la infraestructura de la demo.' }
+    if (-not $existingGroup) { throw 'The demo infrastructure does not exist.' }
     $state = Invoke-Az deployment sub show --subscription $Subscription --name $DeploymentName --query properties.provisioningState -o tsv
-    if ($state -ne 'Succeeded') { throw 'La infraestructura no tiene un despliegue correcto.' }
+    if ($state -ne 'Succeeded') { throw 'The infrastructure does not have a successful deployment.' }
     $searchName = "srch-$($existingGroup.tags.ragDemoToken)"
     $link = Invoke-Az search shared-private-link-resource show --subscription $Subscription --resource-group $existingGroup.name `
         --service-name $searchName --name ragdemo-blob --query properties -o json | ConvertFrom-Json
     $storageId = "$($existingGroup.id)/providers/Microsoft.Storage/storageAccounts/st$($existingGroup.tags.ragDemoToken)"
     if ($link.status -ne 'Approved' -or $link.provisioningState -ne 'Succeeded' -or
         $link.groupId -ne 'blob' -or $link.privateLinkResourceId -ne $storageId) {
-        throw 'ragdemo-blob debe estar aprobado, aprovisionado y apuntar al Blob Storage de la demo.'
+        throw 'ragdemo-blob must be approved, provisioned, and point to the demo Blob Storage account.'
     }
 }
 $searchHeaderFile = Join-Path $script:TempDir 'search-headers.json'
@@ -264,32 +264,32 @@ Write-AzDataHeaders $Subscription 'https://search.azure.com' $searchHeaderFile
 $o = Invoke-Az deployment sub show --subscription $Subscription --name $DeploymentName --query properties.outputs -o json | ConvertFrom-Json
 $cfg = @{}
 foreach ($p in $o.PSObject.Properties) { $cfg[$p.Name] = [string]$p.Value.value }
-Write-Ok "Grupo de recursos : $($cfg.resourceGroupName)"
+Write-Ok "Resource group    : $($cfg.resourceGroupName)"
 Write-Ok "Foundry           : $($cfg.foundryAccountName) / $($cfg.foundryProjectName)"
 Write-Ok "AI Search         : $($cfg.searchServiceName)"
 Write-Ok "Storage           : $($cfg.storageAccountName)"
 
-# ----------------------------------------------------------------------------- 4. documentos a Blob
-Write-Step "Subiendo documentos de ejemplo a Blob Storage"
+# ----------------------------------------------------------------------------- 4. upload documents to Blob Storage
+Write-Step "Uploading sample documents to Blob Storage"
 $privateExecution = ''
 if ($Mode -eq 'ResumePrivateBlob') {
     $privateExecution = ', "executionEnvironment": "private"'
     $embeddingDimensions = Get-EmbeddingDimensions $cfg.embeddingModel
-    Write-Ok 'Se omite la carga local de los blobs.'
+    Write-Ok 'Skipping the local blob upload.'
 }
 else {
-Invoke-AzRetry -What "Subida a Blob" -AzArgs @(
+Invoke-AzRetry -What "Blob upload" -AzArgs @(
     "storage", "blob", "upload-batch",
     "--subscription", $Subscription,
     "--account-name", $cfg.storageAccountName,
     "--destination", $cfg.storageContainer,
     "--source", (Join-Path $Root "data/blob"),
     "--auth-mode", "login", "--overwrite", "--only-show-errors", "--output", "none") | Out-Null
-Write-Ok "Documentos subidos al contenedor '$($cfg.storageContainer)'"
+Write-Ok "Documents uploaded to container '$($cfg.storageContainer)'"
 }
 
 # ----------------------------------------------------------------------------- 5. AI Search
-Write-Step "Creando el pipeline de indexación en Azure AI Search"
+Write-Step "Creating the Azure AI Search indexing pipeline"
 $searchValues = @{
     DATASOURCE_NAME      = "$IndexName-ds"
     INDEX_NAME           = $IndexName
@@ -319,15 +319,15 @@ foreach ($obj in $searchObjects) {
     Write-Ok "$($obj.Path)"
 }
 
-Write-Step "Esperando a que el indexador procese los documentos"
+Write-Step "Waiting for the indexer to process the documents"
 $indexerUrl = "$($cfg.searchEndpoint)/indexers('$($searchValues.INDEXER_NAME)')"
 $statusArgs = @('rest', '--subscription', $Subscription, '--method', 'get', '--url',
     "$indexerUrl/search.status?api-version=$SearchApiVersion", '--headers', "@$searchHeaderFile", '--query', 'lastResult', '-o', 'json')
-$initial = Invoke-AzRetry -What 'Consultar el indexador' -AzArgs $statusArgs | ConvertFrom-Json
+$initial = Invoke-AzRetry -What 'Checking the indexer' -AzArgs $statusArgs | ConvertFrom-Json
 $previousStart = $null
 if ($initial.status -ne 'inProgress') {
     $previousStart = $initial.startTime
-    Invoke-AzRetry -What 'Ejecutar el indexador' -AzArgs @('rest', '--subscription', $Subscription,
+    Invoke-AzRetry -What 'Running the indexer' -AzArgs @('rest', '--subscription', $Subscription,
         '--method', 'post', '--url', "$indexerUrl/search.run?api-version=$SearchApiVersion",
         '--headers', "@$searchHeaderFile", '-o', 'none') | Out-Null
 }
@@ -337,22 +337,22 @@ for ($i = 1; $i -le 30; $i++) {
     $st = Invoke-Az @statusArgs | ConvertFrom-Json
     if (-not $st.startTime -or $st.startTime -eq $previousStart -or $st.status -eq 'inProgress') { continue }
     if ($st.status -ne 'success' -or $null -eq $st.itemsFailed -or $st.itemsFailed -ne 0) {
-        throw "Indexación fallida ($($st.status), $($st.itemsFailed) fallidos): $($st.errorMessage) $($st.errors.errorMessage -join '; ')"
+        throw "Indexing failed ($($st.status), $($st.itemsFailed) failed): $($st.errorMessage) $($st.errors.errorMessage -join '; ')"
     }
     $indexed = $true
     break
 }
-if (-not $indexed) { throw 'Se agotó la espera del indexador. Revisa Azure AI Search antes de reintentar.' }
+if (-not $indexed) { throw 'Timed out waiting for the indexer. Check Azure AI Search before retrying.' }
 $countUrl = "$($cfg.searchEndpoint)/indexes('$IndexName')/docs/`$count?api-version=$SearchApiVersion"
 $count = Invoke-Az rest --subscription $Subscription --method get --url $countUrl --headers "@$searchHeaderFile" -o tsv
-if ($count -notmatch '^[1-9][0-9]*$') { throw "El índice $IndexName no contiene fragmentos." }
-Write-Ok "Índice '$IndexName': $count fragmentos"
+if ($count -notmatch '^[1-9][0-9]*$') { throw "Index $IndexName contains no chunks." }
+Write-Ok "Index '$IndexName': $count chunks"
 
-# ----------------------------------------------------------------------------- 6. agentes
-Write-Step "Creando los agentes de Foundry IQ y sus bases de conocimiento"
+# ----------------------------------------------------------------------------- 6. agents
+Write-Step "Creating the Foundry IQ agents and their knowledge bases"
 & (Join-Path $Root 'scripts/configure-foundry-iq.ps1') -Subscription $Subscription -EnvironmentName $EnvironmentName -ChatDeployment $cfg.chatDeployment
 
-# ----------------------------------------------------------------------------- 7. .env para demo/chat.py
+# ----------------------------------------------------------------------------- 7. .env for demo/chat.py
 $envLines = @(
     "FOUNDRY_PROJECT_ENDPOINT=$($cfg.foundryProjectEndpoint)",
     "AGENT_NAME=agent-foundry-iq",
@@ -366,23 +366,23 @@ $envLines = @(
 )
 [System.IO.File]::WriteAllText((Join-Path $Root "demo/.env"), ($envLines -join "`n") + "`n", (New-Object System.Text.UTF8Encoding($false)))
 
-# ----------------------------------------------------------------------------- resumen
-Write-Step "¡Listo!"
+# ----------------------------------------------------------------------------- summary
+Write-Step "Done!"
 Write-Host @"
 
-  Portal de Foundry : https://ai.azure.com  (proyecto '$($cfg.foundryProjectName)')
-  Portal de Azure   : https://portal.azure.com/#@$($account.tenantId)/resource/subscriptions/$($account.id)/resourceGroups/$($cfg.resourceGroupName)/overview
-  Endpoint proyecto : $($cfg.foundryProjectEndpoint)
-  Agentes           : agent-foundry-iq, agent-foundry-iq-acl
+  Foundry portal    : https://ai.azure.com  (project '$($cfg.foundryProjectName)')
+  Azure portal      : https://portal.azure.com/#@$($account.tenantId)/resource/subscriptions/$($account.id)/resourceGroups/$($cfg.resourceGroupName)/overview
+  Project endpoint  : $($cfg.foundryProjectEndpoint)
+  Agents            : agent-foundry-iq, agent-foundry-iq-acl
 
-  Compara las respuestas de ambos agentes al preguntar por el error E07 y por las tarifas de servicio.
+  Compare both agents' answers to questions about error E07 and service pricing.
 
-  Consola: cd demo; pip install -r requirements.txt; python chat.py
-  Guion completo: GUION-DEMO.md
+  Console: cd demo; pip install -r requirements.txt; python chat.py
+  Complete demo guide: DEMO-GUIDE.md
 "@
 }
 catch {
-    Write-Warning "Si quedaron recursos, vuelve a ejecutar deploy o usa cleanup.ps1 -Subscription $Subscription -EnvironmentName $EnvironmentName."
+    Write-Warning "If any resources remain, run deploy again or use cleanup.ps1 -Subscription $Subscription -EnvironmentName $EnvironmentName."
     throw
 }
 finally {

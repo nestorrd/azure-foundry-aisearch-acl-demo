@@ -14,8 +14,8 @@ if (-not $group) { throw "Deploy rg-$EnvironmentName before running the permissi
 
 $searchUrl = "https://srch-$($group.tags.ragDemoToken).search.windows.net"
 $apiVersion = '2026-10-01'
-$indexName = 'docs-tecnicos-acl'
-$restrictedTitle = 'Garantias_y_Tarifas_Servicio_2026.pdf'
+$indexName = 'technical-docs-acl'
+$restrictedTitle = 'Warranties_and_Service_Rates_2026.pdf'
 $accessToken = Invoke-Az account get-access-token --subscription $Subscription --resource 'https://search.azure.com' --query accessToken -o tsv
 $headers = @{ Authorization = ("Bearer " + $accessToken) }
 
@@ -41,7 +41,7 @@ $userHeaders['x-ms-query-source-authorization'] = $accessToken
 
 if ($Configure) {
     $userId = Get-ArmPrincipal $Subscription $account.tenantId
-    $source = Invoke-SearchApi POST "indexes('docs-tecnicos')/docs/search.post.search" $headers @{
+    $source = Invoke-SearchApi POST "indexes('technical-docs')/docs/search.post.search" $headers @{
         search = '*'
         select = 'chunk_id,parent_id,title,content'
         count = $true

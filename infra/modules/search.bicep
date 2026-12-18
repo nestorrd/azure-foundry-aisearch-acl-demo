@@ -1,4 +1,4 @@
-// Azure AI Search: motor de recuperación (híbrido: texto + vectores + ranker semántico)
+// Azure AI Search: retrieval engine (hybrid: text + vectors + semantic ranker)
 param location string
 param tags object
 param name string
@@ -23,7 +23,7 @@ resource search 'Microsoft.Search/searchServices@2023-11-01' = {
     partitionCount: 1
     hostingMode: 'default'
     publicNetworkAccess: 'enabled'
-    // Entra ID y claves (las claves no se usan en la demo, pero se dejan para el portal)
+    // Entra ID and keys (keys are not used in the demo, but are retained for the portal)
     disableLocalAuth: false
     authOptions: {
       aadOrApiKey: {

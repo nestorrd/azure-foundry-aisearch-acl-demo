@@ -1,4 +1,4 @@
-// Conexiones del proyecto de Foundry hacia las fuentes de datos
+// Foundry project connections to data sources
 param accountName string
 param projectName string
 param searchName string
@@ -27,7 +27,7 @@ resource appInsights 'Microsoft.Insights/components@2020-02-02' existing = {
   name: appInsightsName
 }
 
-// Azure AI Search (sin claves: usa la identidad administrada del proyecto)
+// Azure AI Search (no keys: uses the project's managed identity)
 resource searchConnection 'Microsoft.CognitiveServices/accounts/projects/connections@2025-06-01' = {
   parent: project
   name: 'ai-search'
@@ -44,10 +44,10 @@ resource searchConnection 'Microsoft.CognitiveServices/accounts/projects/connect
   }
 }
 
-// Blob Storage (visible en el portal de Foundry como fuente de datos / Foundry IQ)
+// Blob Storage (visible in the Foundry portal as a data source / Foundry IQ)
 resource blobConnection 'Microsoft.CognitiveServices/accounts/projects/connections@2025-06-01' = {
   parent: project
-  name: 'blob-documentos'
+  name: 'blob-documents'
   properties: {
     category: 'AzureBlob'
     target: storage.properties.primaryEndpoints.blob
@@ -61,7 +61,7 @@ resource blobConnection 'Microsoft.CognitiveServices/accounts/projects/connectio
   }
 }
 
-// Application Insights a nivel de recurso: habilita la pestaña de trazas en Foundry
+// Resource-level Application Insights enables the Traces tab in Foundry.
 resource appInsightsConnection 'Microsoft.CognitiveServices/accounts/connections@2025-06-01' = {
   parent: account
   name: 'app-insights'

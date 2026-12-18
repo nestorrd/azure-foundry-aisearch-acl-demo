@@ -1,14 +1,13 @@
-"""
-Cliente de consola para conversar con los agentes de la demo.
+"""Console client for chatting with the demo agents.
 
-Muestra, para cada respuesta:
-  - qué llamada MCP ha usado el agente para consultar Foundry IQ
-  - las citas devueltas (url_citation)
+For each response, displays:
+  - which MCP call the agent used to query Foundry IQ
+  - the returned citations (url_citation)
 
-Uso:
+Usage:
     pip install -r requirements.txt
     az login
-    python chat.py                # usa AGENT_NAME de .env
+    python chat.py                # uses AGENT_NAME from .env
     python chat.py agent-foundry-iq-acl
 """
 import os
@@ -28,7 +27,7 @@ def load_env(path: Path) -> None:
 
 
 def open_agent_client(project: AIProjectClient, agent_name: str):
-    """Devuelve (cliente OpenAI, extra_body) compatible con distintas versiones del SDK 2.x."""
+    """Return (OpenAI client, extra_body), compatible with different SDK 2.x versions."""
     try:
         return project.get_openai_client(agent_name=agent_name), None
     except TypeError:
@@ -50,12 +49,12 @@ def print_details(response) -> None:
             if label not in tools_used:
                 tools_used.append(label)
     if tools_used:
-        print(f"\n  \033[36mHerramientas usadas:\033[0m {', '.join(tools_used)}")
+        print(f"\n  \033[36mTools used:\033[0m {', '.join(tools_used)}")
     seen = set()
     for title, url in citations:
         if url not in seen:
             seen.add(url)
-            print(f"  \033[33m[fuente]\033[0m {title} {url}")
+            print(f"  \033[33m[source]\033[0m {title} {url}")
 
 
 def main() -> None:
@@ -63,19 +62,19 @@ def main() -> None:
     endpoint = os.environ["FOUNDRY_PROJECT_ENDPOINT"]
     agent_name = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("AGENT_NAME", "agent-foundry-iq")
 
-    print(f"Proyecto: {endpoint}\nAgente  : {agent_name}\nEscribe 'salir' para terminar.\n")
+    print(f"Project: {endpoint}\nAgent  : {agent_name}\nType 'exit' to quit.\n")
     credential = AzureCliCredential(subscription=os.environ.get("AZURE_SUBSCRIPTION_ID"))
     with AIProjectClient(endpoint=endpoint, credential=credential) as project:
         client, extra_body = open_agent_client(project, agent_name)
         previous_id = None
         while True:
             try:
-                question = input("\033[32mTú:\033[0m ").strip()
+                question = input("\033[32mYou:\033[0m ").strip()
             except (EOFError, KeyboardInterrupt):
                 break
             if not question:
                 continue
-            if question.lower() in {"salir", "exit", "quit"}:
+            if question.lower() in {"exit", "quit"}:
                 break
             kwargs = {"input": question}
             if previous_id:
@@ -84,7 +83,7 @@ def main() -> None:
                 kwargs["extra_body"] = extra_body
             response = client.responses.create(**kwargs)
             previous_id = response.id
-            print(f"\n\033[35mAgente:\033[0m {response.output_text}")
+            print(f"\n\033[35mAgent:\033[0m {response.output_text}")
             print_details(response)
             print()
 

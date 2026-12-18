@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Elimina el grupo exclusivo de la demo y libera los nombres de Foundry y Log Analytics.
+    Deletes the demo-only resource group and releases the Foundry and Log Analytics names.
 .EXAMPLE
     ./cleanup.ps1 -Subscription <subscription-guid>
 #>
@@ -16,7 +16,7 @@ $account = Get-DemoAccount $Subscription
 $rg = "rg-$EnvironmentName"
 
 $group = Get-DemoGroup $Subscription $EnvironmentName
-if (-not $group) { Write-Host "El grupo $rg no existe en $($account.name)."; exit 0 }
+if (-not $group) { Write-Host "Group $rg does not exist in $($account.name)."; exit 0 }
 $token = $group.tags.ragDemoToken
 $location = $group.location
 $foundry = "aif-$token"
@@ -54,7 +54,7 @@ function Get-DemoResourceIds {
             $allowed = $topic.source -ieq $storageId -and $topic.topicType -ieq 'Microsoft.Storage.StorageAccounts' -and
                 @($eventSubscriptions | Where-Object { $_ -cne 'StorageAntimalwareSubscription' }).Count -eq 0
         }
-        if (-not $allowed) { throw "El grupo contiene un recurso ajeno a la demo. No se borrará: $id" }
+        if (-not $allowed) { throw "The group contains a resource unrelated to the demo. It will not be deleted: $id" }
         $id
     }
 }
@@ -66,9 +66,9 @@ function Test-FoundryDeleted {
 
 $resources = @(Get-DemoResourceIds)
 if (-not $Force) {
-    Write-Host "Suscripción: $($account.name) ($Subscription) | Tenant: $($account.tenantId)"
-    $answer = Read-Host "Escribe $rg para confirmar el borrado irreversible de la demo"
-    if ($answer -cne $rg) { Write-Host 'Cancelado.'; exit 0 }
+    Write-Host "Subscription: $($account.name) ($Subscription) | Tenant: $($account.tenantId)"
+    $answer = Read-Host "Type $rg to confirm the irreversible deletion of the demo"
+    if ($answer -cne $rg) { Write-Host 'Cancelled.'; exit 0 }
 }
 
 $wasLive = $resources -contains $foundryId
@@ -77,12 +77,12 @@ if ($wasLive) {
         --url "https://management.azure.com$foundryId/projects?api-version=2025-06-01" --query 'value[].id' -o json | ConvertFrom-Json | Where-Object { $_ })
     if ($projects.Count -gt 0) {
         if ($projects.Count -ne 1 -or $projects[0] -ine $projectId) {
-            throw "Foundry contiene un proyecto ajeno a la demo. No se borrará: $projects"
+            throw "Foundry contains a project unrelated to the demo. It will not be deleted: $projects"
         }
-        Write-Host 'Eliminando el proyecto de Foundry: proj-rag-demo'
+        Write-Host 'Deleting Foundry project: proj-rag-demo'
         Invoke-Az resource delete --subscription $Subscription --ids $projectId --api-version 2025-06-01 -o none | Out-Null
     }
-    Write-Host "Eliminando Foundry: $foundry"
+    Write-Host "Deleting Foundry: $foundry"
     Invoke-Az cognitiveservices account delete --subscription $Subscription --name $foundry --resource-group $rg -o none | Out-Null
 }
 $deleted = Test-FoundryDeleted
@@ -90,22 +90,22 @@ for ($i = 0; $wasLive -and -not $deleted -and $i -lt 12; $i++) {
     Start-Sleep -Seconds 5
     $deleted = Test-FoundryDeleted
 }
-if ($wasLive -and -not $deleted) { throw "No aparece todavía el borrado temporal de $foundry. Se conserva ${rg}: vuelve a ejecutar cleanup." }
+if ($wasLive -and -not $deleted) { throw "The soft deletion of $foundry is not visible yet. Keeping ${rg}; run cleanup again." }
 if ($deleted) {
-    Write-Host "Purgando Foundry: $foundry"
+    Write-Host "Purging Foundry: $foundry"
     Invoke-Az cognitiveservices account purge --subscription $Subscription --name $foundry --resource-group $rg --location $location -o none | Out-Null
-    if (Test-FoundryDeleted) { throw "La purga aún no se refleja. Se conserva ${rg}: vuelve a ejecutar cleanup." }
+    if (Test-FoundryDeleted) { throw "The purge is not visible yet. Keeping ${rg}; run cleanup again." }
 }
 if ($resources -contains $workspaceId) {
-    Write-Host "Eliminando permanentemente Log Analytics: $workspace"
+    Write-Host "Permanently deleting Log Analytics: $workspace"
     Invoke-Az monitor log-analytics workspace delete --subscription $Subscription --resource-group $rg --name $workspace --force --yes -o none | Out-Null
 }
 
 $currentGroup = Get-DemoGroup $Subscription $EnvironmentName
-if ($currentGroup.tags.ragDemoToken -cne $token) { throw "El grupo $rg cambió durante la limpieza." }
+if ($currentGroup.tags.ragDemoToken -cne $token) { throw "Group $rg changed during cleanup." }
 $null = Get-DemoResourceIds
-Write-Host "Eliminando $rg (puede tardar varios minutos)..."
+Write-Host "Deleting $rg (this may take several minutes)..."
 Invoke-Az group delete --subscription $Subscription --name $rg --yes -o none | Out-Null
 $exists = Invoke-Az group exists --subscription $Subscription --name $rg -o tsv
-if ($exists -ne 'false') { throw "Azure todavía no confirma el borrado de $rg." }
-Write-Host "Eliminado: $rg." -ForegroundColor Green
+if ($exists -ne 'false') { throw "Azure has not confirmed deletion of $rg yet." }
+Write-Host "Deleted: $rg." -ForegroundColor Green

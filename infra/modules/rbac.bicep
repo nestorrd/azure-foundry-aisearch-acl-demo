@@ -1,7 +1,7 @@
-// Asignaciones de roles (todo sin claves)
-//  - AI Search (MI)        -> lee Blob y llama al modelo de embeddings
-//  - Foundry cuenta (MI)   -> herramienta Azure AI Search con conexión pública y Entra ID
-//  - Usuario de la demo    -> sube documentos, crea el índice y usa los agentes
+// Role assignments (keyless)
+//  - AI Search (MI)        -> reads Blob Storage and calls the embedding model
+//  - Foundry account (MI)  -> Azure AI Search tool with public connectivity and Entra ID
+//  - Demo user             -> uploads documents, creates the index, and uses the agents
 param accountName string
 param searchName string
 param storageName string
@@ -19,7 +19,7 @@ var roles = {
   searchIndexDataContributor: '8ebe5a00-799e-43f5-93ac-243d3dce84a7'
   searchServiceContributor: '7ca78c08-252a-4471-8644-bb5ff32d4ba0'
   cognitiveServicesOpenAIUser: '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd'
-  azureAIUser: '53ca6127-db72-4b80-b1b0-d745d6d5456d' // "Foundry User" (antes Azure AI User)
+  azureAIUser: '53ca6127-db72-4b80-b1b0-d745d6d5456d' // "Foundry User" (formerly Azure AI User)
 }
 
 resource account 'Microsoft.CognitiveServices/accounts@2025-06-01' existing = {
@@ -34,7 +34,7 @@ resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' existing = {
   name: storageName
 }
 
-// ---------------- AI Search (identidad administrada) ----------------
+// ---------------- AI Search managed identity ----------------
 resource searchToBlob 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   name: guid(storage.id, searchPrincipalId, roles.storageBlobDataReader)
   scope: storage
@@ -55,7 +55,7 @@ resource searchToOpenAI 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   }
 }
 
-// ---------------- Foundry: identidad administrada de la cuenta ----------------
+// ---------------- Foundry account managed identity ----------------
 resource foundryToSearchData 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   name: guid(search.id, accountPrincipalId, roles.searchIndexDataContributor)
   scope: search
@@ -76,7 +76,7 @@ resource foundryToSearchService 'Microsoft.Authorization/roleAssignments@2022-04
   }
 }
 
-// ---------------- Usuario que ejecuta la demo ----------------
+// ---------------- Demo operator ----------------
 resource userBlob 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   name: guid(storage.id, userPrincipalId, roles.storageBlobDataContributor)
   scope: storage

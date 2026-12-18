@@ -40,7 +40,7 @@ if ($index.semantic.defaultConfiguration -ne $source.searchIndexParameters.seman
     foreach ($field in @('@odata.context', '@odata.etag')) { $index.PSObject.Properties.Remove($field) }
     $index.description = $description
     if ($index.semantic.defaultConfiguration -ne $source.searchIndexParameters.semanticConfigurationName) {
-        $baseline = Invoke-DemoApi GET "$searchUrl/indexes('docs-tecnicos')?api-version=$searchApi" $searchHeaders
+        $baseline = Invoke-DemoApi GET "$searchUrl/indexes('technical-docs')?api-version=$searchApi" $searchHeaders
         $index | Add-Member -NotePropertyName semantic -NotePropertyValue $baseline.semantic -Force
     }
     $null = Invoke-DemoApi PUT $indexUri $headers $index
@@ -67,10 +67,10 @@ function Get-ProbeRequest($Title, $SearchText) {
         })
     }
 }
-$manualTitle = 'Manual_Tecnico_AeroTherm_X200.pdf'
-$warrantyTitle = 'Garantias_y_Tarifas_Servicio_2026.pdf'
-$manualRequest = Get-ProbeRequest $manualTitle 'E07 fallo sensor de alta presion AeroTherm X200'
-$warrantyRequest = Get-ProbeRequest $warrantyTitle 'tarifas 2026 precio de los servicios'
+$manualTitle = 'AeroTherm_X200_Technical_Manual.pdf'
+$warrantyTitle = 'Warranties_and_Service_Rates_2026.pdf'
+$manualRequest = Get-ProbeRequest $manualTitle 'AeroTherm X200 E07 high pressure sensor failure'
+$warrantyRequest = Get-ProbeRequest $warrantyTitle '2026 service prices'
 $withUser = Invoke-DemoApi POST $retrieveUri $userHeaders $manualRequest
 $restricted = Invoke-DemoApi POST $retrieveUri $userHeaders $warrantyRequest
 $withoutUser = Invoke-DemoApi POST $retrieveUri $searchHeaders $manualRequest

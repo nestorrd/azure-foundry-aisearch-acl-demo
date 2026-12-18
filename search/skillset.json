@@ -4,19 +4,19 @@
   "skills": [
     {
       "@odata.type": "#Microsoft.Skills.Text.SplitSkill",
-      "name": "trocear",
+      "name": "split",
       "description": "Splits each document into overlapping chunks of approximately 2,000 characters.",
       "context": "/document",
       "textSplitMode": "pages",
       "maximumPageLength": 2000,
       "pageOverlapLength": 300,
-      "defaultLanguageCode": "es",
+      "defaultLanguageCode": "en",
       "inputs": [ { "name": "text", "source": "/document/content" } ],
       "outputs": [ { "name": "textItems", "targetName": "pages" } ]
     },
     {
       "@odata.type": "#Microsoft.Skills.Text.AzureOpenAIEmbeddingSkill",
-      "name": "vectorizar",
+      "name": "vectorize",
       "description": "Generates a vector embedding for each text chunk.",
       "context": "/document/pages/*",
       "resourceUri": "__OPENAI_ENDPOINT__",

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Elimina el grupo exclusivo de la demo y libera los nombres de Foundry y Log Analytics.
-# Uso: ./cleanup.sh --subscription <subscription-guid> [--env ragdemo] [--yes]
+# Deletes the demo-only resource group and releases the Foundry and Log Analytics names.
+# Usage: ./cleanup.sh --subscription <subscription-guid> [--env ragdemo] [--yes]
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -11,12 +11,12 @@ while [[ $# -gt 0 ]]; do
     --subscription) SUBSCRIPTION="$2"; shift 2 ;;
     --env) ENV_NAME="$2"; shift 2 ;;
     --yes|-y) ASSUME_YES=true; shift ;;
-    *) echo "Opción desconocida: $1"; exit 1 ;;
+    *) echo "Unknown option: $1"; exit 1 ;;
   esac
 done
 require_subscription
 inspect_group
-if [[ -z "$GROUP_TOKEN" ]]; then echo "El grupo $RG no existe en $SUBSCRIPTION."; exit 0; fi
+if [[ -z "$GROUP_TOKEN" ]]; then echo "Group $RG does not exist in $SUBSCRIPTION."; exit 0; fi
 TOKEN="$GROUP_TOKEN"
 LOCATION="$GROUP_LOCATION"
 SCOPE="/subscriptions/$SUBSCRIPTION/resourceGroups/$RG/providers"
@@ -67,7 +67,7 @@ inspect_resources() {
         allowed=true
       fi
     fi
-    [[ "$allowed" == true ]] || die "El grupo contiene un recurso ajeno a la demo. No se borrará: $id"
+    [[ "$allowed" == true ]] || die "The group contains a resource unrelated to the demo. It will not be deleted: $id"
   done <<< "$RESOURCES"
 }
 
@@ -80,9 +80,9 @@ foundry_deleted() {
 
 inspect_resources
 if [[ "$ASSUME_YES" == false ]]; then
-  echo "Suscripción: $(az_tsv account show --subscription "$SUBSCRIPTION" --query name) ($SUBSCRIPTION)"
-  read -r -p "Escribe $RG para confirmar el borrado irreversible de la demo: " answer
-  [[ "$answer" == "$RG" ]] || { echo "Cancelado."; exit 0; }
+  echo "Subscription: $(az_tsv account show --subscription "$SUBSCRIPTION" --query name) ($SUBSCRIPTION)"
+  read -r -p "Type $RG to confirm the irreversible deletion of the demo: " answer
+  [[ "$answer" == "$RG" ]] || { echo "Cancelled."; exit 0; }
 fi
 was_live=false
 if grep -Fxiq "$FOUNDRY_ID" <<< "$RESOURCES"; then
@@ -91,11 +91,11 @@ if grep -Fxiq "$FOUNDRY_ID" <<< "$RESOURCES"; then
     --url "https://management.azure.com$FOUNDRY_ID/projects?api-version=2025-06-01" --query 'value[].id')"
   if [[ -n "$projects" ]]; then
     [[ "$(printf '%s' "$projects" | tr '[:upper:]' '[:lower:]')" == "$(printf '%s' "$PROJECT_ID" | tr '[:upper:]' '[:lower:]')" ]] ||
-      die "Foundry contiene un proyecto ajeno a la demo. No se borrará: $projects"
-    echo "Eliminando el proyecto de Foundry: proj-rag-demo"
+      die "Foundry contains a project unrelated to the demo. It will not be deleted: $projects"
+    echo "Deleting Foundry project: proj-rag-demo"
     az resource delete --subscription "$SUBSCRIPTION" --ids "$PROJECT_ID" --api-version 2025-06-01 -o none
   fi
-  echo "Eliminando Foundry: $FOUNDRY"
+  echo "Deleting Foundry: $FOUNDRY"
   az cognitiveservices account delete --subscription "$SUBSCRIPTION" --name "$FOUNDRY" --resource-group "$RG" -o none
 fi
 
@@ -107,26 +107,26 @@ if [[ "$was_live" == true ]]; then
     inspect_deleted
   done
   foundry_deleted ||
-    die "No aparece todavía el borrado temporal de $FOUNDRY. Se conserva $RG: vuelve a ejecutar cleanup."
+    die "The soft deletion of $FOUNDRY is not visible yet. Keeping $RG; run cleanup again."
 fi
 if foundry_deleted; then
-  echo "Purgando Foundry: $FOUNDRY"
+  echo "Purging Foundry: $FOUNDRY"
   az cognitiveservices account purge --subscription "$SUBSCRIPTION" --name "$FOUNDRY" --resource-group "$RG" --location "$LOCATION" -o none
   inspect_deleted
   if foundry_deleted; then
-    die "La purga aún no se refleja. Se conserva $RG: vuelve a ejecutar cleanup."
+    die "The purge is not visible yet. Keeping $RG; run cleanup again."
   fi
 fi
 if grep -Fxiq "$WORKSPACE_ID" <<< "$RESOURCES"; then
-  echo "Eliminando permanentemente Log Analytics: $WORKSPACE"
+  echo "Permanently deleting Log Analytics: $WORKSPACE"
   az monitor log-analytics workspace delete --subscription "$SUBSCRIPTION" --resource-group "$RG" --name "$WORKSPACE" --force --yes -o none
 fi
 
 inspect_group
-[[ "$TOKEN" == "$GROUP_TOKEN" ]] || die "El grupo $RG cambió durante la limpieza."
+[[ "$TOKEN" == "$GROUP_TOKEN" ]] || die "Group $RG changed during cleanup."
 inspect_resources
-echo "Eliminando $RG (puede tardar varios minutos)..."
+echo "Deleting $RG (this may take several minutes)..."
 az group delete --subscription "$SUBSCRIPTION" --name "$RG" --yes -o none
 exists="$(az_tsv group exists --subscription "$SUBSCRIPTION" --name "$RG")"
-[[ "$exists" == false ]] || die "Azure todavía no confirma el borrado de $RG."
-echo "Eliminado: $RG."
+[[ "$exists" == false ]] || die "Azure has not confirmed deletion of $RG yet."
+echo "Deleted: $RG."

@@ -9,13 +9,13 @@ $Root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'lifecycle.ps1')
 $null = Get-DemoAccount $Subscription
 $group = Get-DemoGroup $Subscription $EnvironmentName
-if (-not $group) { throw 'El grupo de la demo no existe.' }
+if (-not $group) { throw 'The demo resource group does not exist.' }
 $storage = "st$($group.tags.ragDemoToken)"
 $storeId = "$($group.id)/providers/Microsoft.Storage/storageAccounts/$storage"
-$scope = "$storeId/blobServices/default/containers/documentos"
+$scope = "$storeId/blobServices/default/containers/documents"
 $uploadGroup = "$($group.name)-upload"
 if ((Invoke-Az group exists --subscription $Subscription --name $uploadGroup -o tsv) -ne 'false') {
-    throw "Ya existe $uploadGroup. Revisa ese grupo antes de reintentar."
+    throw "$uploadGroup already exists. Review that group before retrying."
 }
 
 $directory = Join-Path ([IO.Path]::GetTempPath()) ("rag-upload-" + [guid]::NewGuid().ToString('N'))
@@ -27,7 +27,7 @@ try {
     Get-ChildItem (Join-Path $Root 'data\blob') -File | ForEach-Object {
         $files[$_.Name] = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
     }
-    if ($files.Count -eq 0) { throw 'No hay archivos para subir.' }
+    if ($files.Count -eq 0) { throw 'There are no files to upload.' }
 
     Invoke-Az group create --subscription $Subscription --name $uploadGroup --location $group.location --tags 'purpose=foundry-rag-demo-upload' -o none | Out-Null
     $ownsGroup = $true
@@ -35,7 +35,7 @@ try {
     $roleId = Invoke-Az role assignment create --subscription $Subscription --assignee-object-id $identity.principalId `
         --assignee-principal-type ServicePrincipal --role 'Storage Blob Data Contributor' --scope $scope --query id -o tsv
 
-    $config = @{account = $storage; container = 'documentos'; clientId = $identity.clientId; files = $files}
+    $config = @{account = $storage; container = 'documents'; clientId = $identity.clientId; files = $files}
     $scriptText = ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'private-upload-cloud.sh')) -replace "`r`n", "`n")
     $scriptText = $scriptText.Replace('__CONFIG__', ($config | ConvertTo-Json -Compress -Depth 4 -EscapeHandling EscapeNonAscii))
     $bytes = [Text.Encoding]::UTF8.GetBytes($scriptText)
@@ -45,11 +45,11 @@ try {
     $gzip.Dispose()
     $compressed = $memory.ToArray()
     $memory.Dispose()
-    if ($compressed.Length -gt 65535) { throw 'Los documentos superan el límite de cloud-init para esta carga puntual.' }
+    if ($compressed.Length -gt 65535) { throw 'The documents exceed the cloud-init limit for this one-time upload.' }
 
     $key = Join-Path $directory 'ssh'
     & ssh-keygen -q -t ed25519 -N 'temporary-unused-key' -f $key
-    if ($LASTEXITCODE -ne 0) { throw 'No se pudo generar la clave efímera de aprovisionamiento.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Could not generate the temporary provisioning key.' }
     $parameters = [ordered]@{
         '$schema' = 'https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#'
         contentVersion = '1.0.0.0'
@@ -75,14 +75,14 @@ try {
                 $log = (Invoke-WebRequest -Uri $uri -TimeoutSec 30 -UseBasicParsing).Content -split "`n"
             }
             catch {
-                Write-Warning 'El registro de arranque todavía no está disponible.'
+                Write-Warning 'The boot log is not available yet.'
             }
-            if ($log -match 'RAG_UPLOAD_COMPLETE') { Write-Host "Carga privada completada: $($files.Count) archivos."; return }
+            if ($log -match 'RAG_UPLOAD_COMPLETE') { Write-Host "Private upload completed: $($files.Count) files."; return }
             if ($log -match 'RAG_UPLOAD_FAILED') { throw (($log -match 'RAG_UPLOAD_' | Select-Object -Last 4) -join "`n") }
         }
         Start-Sleep -Seconds 15
     }
-    throw 'La VM no confirmó la carga privada.'
+    throw 'The VM did not confirm the private upload.'
 }
 finally {
     Remove-Item -LiteralPath $directory -Recurse -Force

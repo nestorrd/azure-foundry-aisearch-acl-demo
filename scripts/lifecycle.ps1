@@ -14,16 +14,16 @@ function Invoke-Az {
     $ErrorActionPreference = 'Continue'
     $protected = @(Protect-AzArguments $args)
     $result = & az @protected
-    if ($LASTEXITCODE -ne 0) { throw "Falló el comando: az $($args -join ' ')" }
+    if ($LASTEXITCODE -ne 0) { throw "Command failed: az $($args -join ' ')" }
     return ($result -join "`n").Trim()
 }
 
 function Get-DemoAccount {
     param([string]$SubscriptionId)
-    if ($SubscriptionId -notmatch $SubscriptionPattern) { throw 'Indica el GUID exacto de la suscripción.' }
+    if ($SubscriptionId -notmatch $SubscriptionPattern) { throw 'Provide the exact subscription GUID.' }
     $account = Invoke-Az account show --subscription $SubscriptionId -o json | ConvertFrom-Json
     if ($account.id -ine $SubscriptionId -or $account.state -ne 'Enabled') {
-        throw "La suscripción $SubscriptionId no coincide o no está habilitada."
+        throw "Subscription $SubscriptionId does not match or is not enabled."
     }
     return $account
 }
@@ -31,19 +31,19 @@ function Get-DemoAccount {
 function Get-ArmPrincipal([string]$SubscriptionId, [string]$ExpectedTenant) {
     $jwt = Invoke-Az account get-access-token --subscription $SubscriptionId --resource 'https://management.azure.com/' --query accessToken -o tsv
     $parts = $jwt.Split('.')
-    if ($parts.Length -ne 3 -or $parts[1] -notmatch '^[a-zA-Z0-9_-]+$') { throw 'Azure CLI no devolvió un token de ARM válido.' }
+    if ($parts.Length -ne 3 -or $parts[1] -notmatch '^[a-zA-Z0-9_-]+$') { throw 'Azure CLI did not return a valid ARM token.' }
     $payload = $parts[1].Replace('-', '+').Replace('_', '/')
     $payload = $payload.PadRight($payload.Length + ((4 - $payload.Length % 4) % 4), '=')
     $claims = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($payload)) | ConvertFrom-Json
     if ($claims.oid -notmatch $SubscriptionPattern -or $claims.tid -ine $ExpectedTenant) {
-        throw 'El token de ARM no identifica un principal del tenant esperado.'
+        throw 'The ARM token does not identify a principal in the expected tenant.'
     }
     return $claims.oid
 }
 
 function Write-AzDataHeaders([string]$SubscriptionId, [string]$Audience, [string]$Path) {
     $token = Invoke-Az account get-access-token --subscription $SubscriptionId --resource $Audience --query accessToken -o tsv
-    if ($token -notmatch '^[a-zA-Z0-9._-]+$') { throw "No se pudo obtener el token para $Audience." }
+    if ($token -notmatch '^[a-zA-Z0-9._-]+$') { throw "Could not obtain a token for $Audience." }
     $json = @{Authorization = "Bearer $token"; 'Content-Type' = 'application/json'} | ConvertTo-Json -Compress
     [IO.File]::WriteAllText($Path, $json, [Text.UTF8Encoding]::new($false))
 }
@@ -83,17 +83,17 @@ function Test-FoundryIqCitation($ProjectUrl, $Headers, $AgentName, $Version) {
 
 function Get-DemoGroup {
     param([string]$SubscriptionId, [string]$Environment)
-    if ($Environment -cnotmatch $EnvironmentPattern) { throw "Nombre de entorno no válido: $Environment" }
+    if ($Environment -cnotmatch $EnvironmentPattern) { throw "Invalid environment name: $Environment" }
     $name = "rg-$Environment"
     $exists = Invoke-Az group exists --subscription $SubscriptionId --name $name -o tsv
     if ($exists -eq 'false') { return }
-    if ($exists -ne 'true') { throw "No se pudo determinar si existe $name." }
+    if ($exists -ne 'true') { throw "Could not determine whether $name exists." }
     $group = Invoke-Az group show --subscription $SubscriptionId --name $name -o json | ConvertFrom-Json
     if ($group.tags.purpose -cne 'foundry-rag-demo' -or
         $group.tags.ragDemoEnvironment -cne $Environment -or
         $group.tags.ragDemoToken -cnotmatch '^[a-z0-9]{13}$' -or
         $group.location -cnotmatch '^[a-z0-9]+$') {
-        throw "El grupo $name no está identificado como grupo exclusivo de esta demo. No se modificará."
+        throw "Group $name is not identified as exclusive to this demo. It will not be modified."
     }
     return $group
 }

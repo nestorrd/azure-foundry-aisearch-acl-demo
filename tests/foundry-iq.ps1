@@ -5,8 +5,8 @@ $subscription = '11111111-2222-3333-4444-555555555555'
 $tenant = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
 $user = 'aaaaaaaa-1111-2222-3333-eeeeeeeeeeee'
 $demoModel = 'gpt-5.4-mini'
-$manual = 'Manual_Tecnico_AeroTherm_X200.pdf'
-$warranty = 'Garantias_y_Tarifas_Servicio_2026.pdf'
+$manual = 'AeroTherm_X200_Technical_Manual.pdf'
+$warranty = 'Warranties_and_Service_Rates_2026.pdf'
 $chunks = @(
     @{ chunk_id = 'one'; parent_id = 'manual'; title = $manual; content = 'Error E07' }
     @{ chunk_id = 'two'; parent_id = 'warranty'; title = $warranty; content = 'Service prices' }
@@ -38,15 +38,15 @@ function Invoke-RestMethod {
     $op = "$Method $(([uri]$Uri).AbsolutePath)"
     $request = if ($Body) { $Body | ConvertFrom-Json -AsHashtable }
     switch -Regex ($op) {
-        "^POST /indexes\('docs-tecnicos'\)/docs/search\.post\.search$" {
+        "^POST /indexes\('technical-docs'\)/docs/search\.post\.search$" {
             return @{ '@odata.count' = $chunks.Count; value = $chunks }
         }
-        "^GET /indexes\('docs-tecnicos'\)$" { return @{ semantic = $semantic } }
-        "^GET /indexes\('docs-tecnicos-acl'\)$" {
+        "^GET /indexes\('technical-docs'\)$" { return @{ semantic = $semantic } }
+        "^GET /indexes\('technical-docs-acl'\)$" {
             if (-not $state.index) { throw [MockNotFound]::new() }
             return $state.index | ConvertTo-Json -Depth 20 | ConvertFrom-Json
         }
-        "^PUT /indexes\('docs-tecnicos-acl'\)$" {
+        "^PUT /indexes\('technical-docs-acl'\)$" {
             if ($state.index -and -not $Headers['If-Match']) { throw 'ACL index update lacked its ETag.' }
             $request['@odata.etag'] = 'demo-etag'
             $state.index = $request
@@ -57,7 +57,7 @@ function Invoke-RestMethod {
             $state.uploads++
             return @{ value = @(foreach ($entry in $request.value) { @{ status = $true } }) }
         }
-        "^POST /indexes\('docs-tecnicos-acl'\)/docs/search\.post\.search$" {
+        "^POST /indexes\('technical-docs-acl'\)/docs/search\.post\.search$" {
             if (-not $Headers['x-ms-query-source-authorization']) { throw 'Missing delegated user.' }
             return @{ '@odata.count' = 1; value = @($chunks[0]) }
         }
@@ -100,7 +100,7 @@ foreach ($run in 1, 2) {
     $state.probes = @()
     & $setup -Subscription $subscription -ChatDeployment $demoModel
     if (($state.agents -join ',') -ne 'agent-foundry-iq,agent-foundry-iq-acl' -or
-        ($state.knowledgeBases -join ',') -ne 'technical-documents-kb:docs-tecnicos,technical-documents-acl-kb:docs-tecnicos-acl' -or
+        ($state.knowledgeBases -join ',') -ne 'technical-documents-kb:technical-docs,technical-documents-acl-kb:technical-docs-acl' -or
         ($state.probes -join ',') -ne ($state.agents -join ',') -or $state.uploads -ne 1) {
         throw "Unexpected Foundry IQ deployment on run $run."
     }

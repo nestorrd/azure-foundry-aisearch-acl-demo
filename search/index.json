@@ -3,9 +3,9 @@
   "fields": [
     { "name": "chunk_id", "type": "Edm.String", "key": true, "searchable": true, "filterable": false, "retrievable": true, "sortable": true, "facetable": false, "analyzer": "keyword" },
     { "name": "parent_id", "type": "Edm.String", "searchable": false, "filterable": true, "retrievable": true, "sortable": false, "facetable": false },
-    { "name": "title", "type": "Edm.String", "searchable": true, "filterable": true, "retrievable": true, "sortable": false, "facetable": false, "analyzer": "es.microsoft" },
+    { "name": "title", "type": "Edm.String", "searchable": true, "filterable": true, "retrievable": true, "sortable": false, "facetable": false, "analyzer": "en.microsoft" },
     { "name": "url", "type": "Edm.String", "searchable": false, "filterable": false, "retrievable": true, "sortable": false, "facetable": false },
-    { "name": "content", "type": "Edm.String", "searchable": true, "filterable": false, "retrievable": true, "sortable": false, "facetable": false, "analyzer": "es.microsoft" },
+    { "name": "content", "type": "Edm.String", "searchable": true, "filterable": false, "retrievable": true, "sortable": false, "facetable": false, "analyzer": "en.microsoft" },
     { "name": "content_vector", "type": "Collection(Edm.Single)", "searchable": true, "retrievable": false, "dimensions": __EMBEDDING_DIMENSIONS__, "vectorSearchProfile": "vector-profile" }
   ],
   "vectorSearch": {

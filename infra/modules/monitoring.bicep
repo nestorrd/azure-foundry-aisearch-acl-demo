@@ -1,4 +1,4 @@
-// Log Analytics + Application Insights para las trazas de los agentes en Foundry
+// Log Analytics + Application Insights for Foundry agent traces
 param location string
 param tags object
 param logAnalyticsName string

@@ -1,5 +1,5 @@
-// Storage Account: fuente de datos 1 (documentos técnicos en Blob)
-// Sin claves compartidas: todo el acceso es con Entra ID (usuario e identidades administradas)
+// Storage Account: data source 1 (technical documents in Blob Storage)
+// No shared keys: all access uses Entra ID (user and managed identities).
 param location string
 param tags object
 param name string

@@ -2,7 +2,7 @@
 
 This demo shows how two **Microsoft Foundry** agents use **Foundry IQ** knowledge bases via **MCP** to answer questions with citations from documents stored in **Azure Blob Storage**:
 
-| Source | Contents (fictional company *Contoso Climatización*) | Retrieval method |
+| Source | Contents (fictional company *Contoso Climate Systems*) | Retrieval method |
 |---|---|---|
 | **Azure Blob Storage** | Technical documentation: AeroTherm X200 manual, warranties and pricing, safety procedure, and support FAQs (PDF and DOCX) | **Indexed RAG**: AI Search chunks, vectorizes (embeds), and indexes the documents. Hybrid search combines text, vectors, and the semantic ranker. |
 
@@ -40,7 +40,7 @@ bash validate.sh --subscription "<subscription GUID>" --skip-login
 ./validate.sh --offline
 ```
 
-All output is written to `validacion.log`. If something fails, that file contains the full details.
+All output is written to `validation.log`. If something fails, that file contains the full details.
 
 ## 3. Deploy (one command)
 
@@ -63,9 +63,9 @@ The script performs the following steps (about 15–20 minutes in total):
 1. Run `az login` and select the subscription.
 2. Check the resource providers and require the model versions and SKUs to be available in the region.
 3. Deploy `infra/main.bicep` to create `rg-ragdemo` with Foundry, a project, models, AI Search, Storage, Application Insights, and connections. Then apply the role assignments from `infra/modules/rbac.bicep` to those resources.
-4. Upload `data/blob/*` to the `documentos` container.
-5. Create the data source, `docs-tecnicos` index, skillset (chunking and embeddings), and indexer in AI Search, then wait for indexing to complete.
-6. Create the `docs-tecnicos-acl` copy with document-level permissions and configure a separate knowledge base and source for each agent: `agent-foundry-iq` and `agent-foundry-iq-acl`.
+4. Upload `data/blob/*` to the `documents` container.
+5. Create the data source, `technical-docs` index, skillset (chunking and embeddings), and indexer in AI Search, then wait for indexing to complete.
+6. Create the `technical-docs-acl` copy with document-level permissions and configure a separate knowledge base and source for each agent: `agent-foundry-iq` and `agent-foundry-iq-acl`.
 7. Write `demo/.env` only after both agents return answers with citations and the ACL knowledge base applies the expected permissions.
 
 > If a deployment fails partway through, fix the error and rerun it with the same subscription, environment, and region, or run cleanup to start over. Do not deploy and clean up the same environment in parallel.
@@ -111,17 +111,17 @@ For Bash, the equivalent `deploy.sh` steps are `--infra-only --private-blob`, `-
   python chat.py agent-foundry-iq-acl
   ```
 
-For sample questions and the complete demo script, see **[GUION-DEMO.md](GUION-DEMO.md)**.
+For sample questions and the complete demo guide, see **[DEMO-GUIDE.md](DEMO-GUIDE.md)**.
 
 ### Foundry IQ comparison
 
 Both deployment entry points run `scripts/configure-foundry-iq.ps1` after indexing. The setup creates the ACL snapshot for the signed-in user and provisions both agents with separate knowledge bases and sources. A repeat deployment with the same data and user preserves the ACL grants; the snapshot is not continuously synced.
 
-In **New Foundry → Build → Knowledge**, open `technical-documents-kb` or `technical-documents-acl-kb`. They query `docs-tecnicos` and `docs-tecnicos-acl`, respectively. In **Build → Agents**, compare how `agent-foundry-iq` and `agent-foundry-iq-acl` answer the same prompt.
+In **New Foundry → Build → Knowledge**, open `technical-documents-kb` or `technical-documents-acl-kb`. They query `technical-docs` and `technical-docs-acl`, respectively. In **Build → Agents**, compare how `agent-foundry-iq` and `agent-foundry-iq-acl` answer the same prompt.
 
-The original documents are in `data\blob`. To browse the live `documentos` container, use Microsoft Entra authentication from a network with access to a Blob private endpoint and private DNS. The shared private link used by the indexer is not a client access path.
+The original documents are in `data\blob`. To browse the live `documents` container, use Microsoft Entra authentication from a network with access to a Blob private endpoint and private DNS. The shared private link used by the indexer is not a client access path.
 
-For the document-permissions comparison, see [the ACL demo in the demo guide](GUION-DEMO.md#4-show-document-level-permissions). It uses a separate index, knowledge source, knowledge base, and `agent-foundry-iq-acl` agent.
+For the document-permissions comparison, see [the ACL demo in the demo guide](DEMO-GUIDE.md#4-show-document-level-permissions). It uses a separate index, knowledge source, knowledge base, and `agent-foundry-iq-acl` agent.
 
 ## 5. Repository structure
 
@@ -136,7 +136,7 @@ foundry-rag-demo/
 │       ├── foundry.bicep            # AIServices resource + project + model deployments
 │       ├── search.bicep             # Azure AI Search (Basic, semantic ranker)
 │       ├── search-private-blob.bicep # Optional Shared Private Link from the indexer to Blob
-│       ├── storage.bicep            # Storage + 'documentos' container (no keys)
+│       ├── storage.bicep            # Storage + 'documents' container (no keys)
 │       ├── monitoring.bicep         # Log Analytics + Application Insights
 │       ├── connections.bicep        # Resource connections: AI Search, Blob, App Insights
 │       └── rbac.bicep               # Roles for managed identities and your user
@@ -144,10 +144,22 @@ foundry-rag-demo/
 ├── agents/                          # Definitions for the two Foundry IQ agents
 ├── data/
 │   ├── blob/                        # 3 PDFs + 1 DOCX uploaded to Blob
-│   └── demo-en-vivo/                # Technical bulletin for the "fresh data" demo
-├── scripts/demo-en-vivo.ps1/.sh    # Upload the bulletin and reindex during the demo
+│   └── live-update/                 # Technical bulletin for the "fresh data" demo
+├── scripts/live-demo-update.ps1/.sh # Upload the bulletin and reindex during the demo
 └── demo/chat.py                     # Console client (azure-ai-projects 2.x SDK)
 ```
+
+All five sample documents are in English:
+
+| File | Purpose |
+|---|---|
+| `data/blob/AeroTherm_X200_Technical_Manual.pdf` | Technical specifications, installation, error codes, and maintenance |
+| `data/blob/Warranties_and_Service_Rates_2026.pdf` | Warranty conditions, service rates, SLAs, and exclusions; restricted in the ACL demo |
+| `data/blob/Technical_Service_Safety_Procedure.pdf` | Safety requirements for technical service |
+| `data/blob/Technical_Support_FAQ.docx` | Level 1 support questions and answers |
+| `data/live-update/Technical_Bulletin_BT-2026-14.pdf` | Optional live update for false E07 errors |
+
+These names are also used in citations and exact-title ACL filters. If you have an older deployment with different names or source documents, use a fresh demo environment to avoid mixing old blobs, indexes, or ACL snapshots with the English dataset. No deployed resources are renamed automatically.
 
 ## 6. Useful parameters
 

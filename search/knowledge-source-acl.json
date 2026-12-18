@@ -3,7 +3,7 @@
   "kind": "searchIndex",
   "description": "References the technical documents ACL index. Retrieval returns only chunks authorized for the signed-in user.",
   "searchIndexParameters": {
-    "searchIndexName": "docs-tecnicos-acl",
+    "searchIndexName": "technical-docs-acl",
     "semanticConfigurationName": "semantic-config",
     "sourceDataFields": [
       { "name": "title" },

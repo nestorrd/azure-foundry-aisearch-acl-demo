@@ -1,11 +1,11 @@
 // =============================================================================
-// Demo RAG con Microsoft Foundry + Azure AI Search sobre Blob Storage
-//   - Foundry (AIServices) + proyecto + modelos (chat + embeddings)
-//   - Azure AI Search (índice vectorial + semántico sobre Blob Storage)
-//   - Storage Account (fuente de datos: documentos técnicos en Blob)
-//   - Application Insights (trazas de los agentes)
-//   - RBAC se configura por separado en modules/rbac.bicep
-// Ámbito: suscripción (crea el grupo de recursos)
+// RAG demo with Microsoft Foundry + Azure AI Search on Blob Storage
+//   - Foundry (AIServices) + project + models (chat + embeddings)
+//   - Azure AI Search (vector + semantic index over Blob Storage)
+//   - Storage Account (data source: technical documents in Blob Storage)
+//   - Application Insights (agent traces)
+//   - RBAC is configured separately in modules/rbac.bicep
+// Scope: subscription (creates the resource group)
 // =============================================================================
 targetScope = 'subscription'
 
@@ -17,7 +17,7 @@ param environmentName string = 'ragdemo'
 @description('Azure region. Sweden Central supports the demo models and semantic ranker.')
 param location string = 'swedencentral'
 
-// ---------- Modelos ----------
+// ---------- Models ----------
 @description('Chat model used by the demo agents.')
 param chatModelName string = 'gpt-5-mini'
 param chatModelVersion string = '2025-08-07'
@@ -31,9 +31,9 @@ param embeddingModelVersion string = '1'
 param embeddingModelSku string = 'Standard'
 param embeddingModelCapacity int = 50
 
-// ---------- Datos ----------
+// ---------- Data ----------
 @description('Blob Storage container holding the demo documents.')
-param blobContainerName string = 'documentos'
+param blobContainerName string = 'documents'
 
 @description('Disable public network access to Blob Storage and request a shared private link from Azure AI Search.')
 param privateBlob bool = false
@@ -143,7 +143,7 @@ module connections 'modules/connections.bicep' = {
   }
 }
 
-// ---------- Salidas que usan los scripts (camelCase a propósito) ----------
+// ---------- Outputs used by the scripts (camelCase by design) ----------
 output resourceGroupName string = rg.name
 output azureLocation string = location
 output storageAccountName string = storage.outputs.name
